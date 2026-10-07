@@ -468,7 +468,8 @@ start_service() {
 	# Start the core before generating a missing upstream file.  The queued
 	# worker writes the pointer and reloads the core after generation succeeds.
 	config_get_bool upstream_enabled $CONFIGURATION upstream_enabled 0
-	config_get upstream_file $CONFIGURATION upstream_dns_file "/usr/bin/AdGuardHome/upstream_dns.conf"
+	upstream_file="$(config_editor "dns.upstream_dns_file" "" "$configpath" "1")"
+	[ -n "$upstream_file" ] || config_get upstream_file $CONFIGURATION upstream_dns_file "/usr/bin/AdGuardHome/upstream_dns.conf"
 	if [ "$upstream_enabled" = "1" ] && [ ! -s "$upstream_file" ] && [ -f "$configpath" ]; then
 		/usr/share/AdGuardHome/update_upstream.sh --queue >/dev/null 2>&1
 	fi
