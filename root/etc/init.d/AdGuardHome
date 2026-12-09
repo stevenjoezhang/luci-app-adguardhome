@@ -442,7 +442,18 @@ start_service() {
 	fi
 
 	config_get httpport $CONFIGURATION httpport 3000
-	local ADDITIONAL_ARGS=" -c $configpath -w $workdir -p $httpport --no-check-update"
+	# AdGuard Home v1.0.0 removed the -p/--port override, so recent cores ignore
+	# it and this port would silently stop applying.  --web-addr (since
+	# v0.107.33) sets host and port together, so keep the bind host that the
+	# configuration file uses and only move the port.
+	local ADDITIONAL_ARGS=" -c $configpath -w $workdir --no-check-update"
+	if "$binpath" --help 2>&1 | grep -q -- '--web-addr'; then
+		local web_host="$(sed -n 's/^[[:space:]]*address:[[:space:]]*"\{0,1\}\([^":]*\)":.*/\1/p' "$configpath" 2>/dev/null | head -n 1)"
+		[ -n "$web_host" ] || web_host="0.0.0.0"
+		ADDITIONAL_ARGS="$ADDITIONAL_ARGS --web-addr $web_host:$httpport"
+	else
+		ADDITIONAL_ARGS="$ADDITIONAL_ARGS -p $httpport"
+	fi
 
 	config_get logfile $CONFIGURATION logfile ""
 	if [ -n "$logfile" ]; then
