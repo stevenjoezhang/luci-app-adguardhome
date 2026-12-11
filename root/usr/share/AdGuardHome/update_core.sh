@@ -19,10 +19,28 @@ check_wgetcurl(){
 	echo "Error: curl and wget not found" && EXIT 1
 }
 
+# Resolve the tag of the newest stable release from a GitHub repository
+# ("owner/repo").  The API is only a last resort here: api.github.com allows
+# 60 unauthenticated requests per hour per source IP, which a shared proxy exit
+# (OpenClash, mihomo, ...) exhausts quickly, and the update then aborts with
+# "Failed to check latest version".  Following the releases/latest redirect is
+# unlimited and, unlike releases.atom, it skips pre-releases.
+latest_release_tag(){
+	local repo="$1" tag=""
+	if which curl >/dev/null 2>&1; then
+		tag="$(curl -k -sIL -m 20 --retry 2 -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest" 2>/dev/null | sed -n 's#.*/tag/##p')"
+	fi
+	if [ -z "$tag" ] && which wget >/dev/null 2>&1; then
+		tag="$(wget -nv --no-check-certificate -T 20 --spider --server-response "https://github.com/$repo/releases/latest" 2>&1 | awk 'tolower($1)=="location:"{print $NF}' | sed -n 's#.*/tag/##p' | tail -n 1)"
+	fi
+	[ -z "$tag" ] && tag="$($downloader - "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null | grep -E 'tag_name' | head -n 1 | cut -d '"' -f4)"
+	echo "$tag" | tr -d '[:space:]'
+}
+
 check_latest_version(){
 	check_wgetcurl
 	echo "Check for update..."
-	latest_ver="$($downloader - https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/latest 2>/dev/null|grep -E 'tag_name'|head -n1|cut -d '"' -f4 2>/dev/null)"
+	latest_ver="$(latest_release_tag AdguardTeam/AdGuardHome)"
 
 	if [ -z "${latest_ver}" ]; then
 		echo "Failed to check latest version, please try again later." && EXIT 1
@@ -75,7 +93,8 @@ doupx(){
 		ppc*) Arch="powerpc64le" ;;
 		*) echo "Error: $um is not supported"; exit 1 ;;
 	esac
-	upx_latest_ver="$($downloader - https://api.github.com/repos/upx/upx/releases/latest 2>/dev/null|grep -E 'tag_name' |grep -E '[0-9.]+' -o 2>/dev/null)"
+	upx_ver="$(latest_release_tag upx/upx)"
+	upx_latest_ver="${upx_ver#v}"
 	$downloader /tmp/upx-${upx_latest_ver}-${Arch}_linux.tar.xz "https://github.com/upx/upx/releases/download/v${upx_latest_ver}/upx-${upx_latest_ver}-${Arch}_linux.tar.xz" 2>&1
 	#tar xvJf
 	which xz || (opkg list | grep ^xz || opkg update && opkg install xz) || (echo "Failed to install xz, it's required for installing upx." && EXIT 1)

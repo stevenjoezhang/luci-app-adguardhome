@@ -442,7 +442,34 @@ start_service() {
 	fi
 
 	config_get httpport $CONFIGURATION httpport 3000
-	local ADDITIONAL_ARGS=" -c $configpath -w $workdir -p $httpport --no-check-update"
+	# AdGuard Home v1.0.0 removed the -p/--port override, so recent cores ignore
+	# it and this port would silently stop applying.  --web-addr (since
+	# v0.107.33) sets host and port together, so keep the bind host that the
+	# configuration file uses and only move the port.
+	local ADDITIONAL_ARGS=" -c $configpath -w $workdir --no-check-update"
+	if "$binpath" --help 2>&1 | grep -q -- '--web-addr'; then
+		local web_host="$(awk '
+			/^http:[[:space:]]*$/ { in_http=1; next }
+			in_http && /^[^[:space:]#]/ { exit }
+			in_http && /^[[:space:]]+address:[[:space:]]*/ {
+				sub(/^[[:space:]]*address:[[:space:]]*/, "")
+				sub(/[[:space:]]+#.*$/, "")
+				gsub(/^[[:space:]\047\042]+|[[:space:]\047\042]+$/, "")
+				if ($0 ~ /^\[[^]]+\]:[0-9]+$/ || $0 ~ /^[^:[:space:]]+:[0-9]+$/) {
+					sub(/:[0-9]+$/, "")
+					print
+				}
+				exit
+			}
+		' "$configpath" 2>/dev/null)"
+		if [ -n "$web_host" ]; then
+			ADDITIONAL_ARGS="$ADDITIONAL_ARGS --web-addr $web_host:$httpport"
+		else
+			logger -t AdGuardHome "Cannot parse HTTP bind address; keeping the configured address and port"
+		fi
+	else
+		ADDITIONAL_ARGS="$ADDITIONAL_ARGS -p $httpport"
+	fi
 
 	config_get logfile $CONFIGURATION logfile ""
 	if [ -n "$logfile" ]; then
