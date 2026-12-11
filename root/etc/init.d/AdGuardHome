@@ -448,9 +448,25 @@ start_service() {
 	# configuration file uses and only move the port.
 	local ADDITIONAL_ARGS=" -c $configpath -w $workdir --no-check-update"
 	if "$binpath" --help 2>&1 | grep -q -- '--web-addr'; then
-		local web_host="$(sed -n 's/^[[:space:]]*address:[[:space:]]*"\{0,1\}\([^":]*\)":.*/\1/p' "$configpath" 2>/dev/null | head -n 1)"
-		[ -n "$web_host" ] || web_host="0.0.0.0"
-		ADDITIONAL_ARGS="$ADDITIONAL_ARGS --web-addr $web_host:$httpport"
+		local web_host="$(awk '
+			/^http:[[:space:]]*$/ { in_http=1; next }
+			in_http && /^[^[:space:]#]/ { exit }
+			in_http && /^[[:space:]]+address:[[:space:]]*/ {
+				sub(/^[[:space:]]*address:[[:space:]]*/, "")
+				sub(/[[:space:]]+#.*$/, "")
+				gsub(/^[[:space:]\047\042]+|[[:space:]\047\042]+$/, "")
+				if ($0 ~ /^\[[^]]+\]:[0-9]+$/ || $0 ~ /^[^:[:space:]]+:[0-9]+$/) {
+					sub(/:[0-9]+$/, "")
+					print
+				}
+				exit
+			}
+		' "$configpath" 2>/dev/null)"
+		if [ -n "$web_host" ]; then
+			ADDITIONAL_ARGS="$ADDITIONAL_ARGS --web-addr $web_host:$httpport"
+		else
+			logger -t AdGuardHome "Cannot parse HTTP bind address; keeping the configured address and port"
+		fi
 	else
 		ADDITIONAL_ARGS="$ADDITIONAL_ARGS -p $httpport"
 	fi
