@@ -427,3 +427,18 @@ msgstr "无法读取上游 DNS 文件"
 
 msgid "Expand to load the upstream DNS file"
 msgstr "展开后加载上游 DNS 文件"
+
+msgid "Restart service"
+msgstr "重启服务"
+
+msgid "Restart AdGuard Home now? DNS filtering pauses for a few seconds while the core restarts."
+msgstr "确定要立即重启 AdGuard Home 吗？重启期间 DNS 过滤会中断几秒。"
+
+msgid "Restarting..."
+msgstr "正在重启..."
+
+msgid "Restarted"
+msgstr "已重启"
+
+msgid "Restart failed"
+msgstr "重启失败"
