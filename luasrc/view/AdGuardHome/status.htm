@@ -36,10 +36,15 @@ function restart_service(){
 		function(x, data) {
 			btn.disabled = false;
 			btn.value = label;
+			/* "Restarting..." and "Error" are translated by the core LuCI
+			 * catalogue already, so the button speaks the system language even
+			 * when this package's own catalogue predates these strings.  A
+			 * successful restart needs no message: the status line above is
+			 * refreshed by the poll within three seconds. */
 			if (data && data.success)
-				msg.innerHTML = '<font color=green><%:Restarted%></font>';
+				msg.innerHTML = '';
 			else
-				msg.innerHTML = '<font color=red><%:Restart failed%></font>';
+				msg.innerHTML = '<font color=red><%:Error%></font>';
 		}
 	);
 }
@@ -50,7 +55,7 @@ function restart_service(){
 		<em><%:Collecting data...%></em>
 	</p>
 	<p>
-		<input type="button" class="cbi-button cbi-button-apply" id="restart_service_button" value="<%:Restart service%>" onclick="restart_service()" />
+		<input type="button" class="cbi-button cbi-button-apply" id="restart_service_button" value="<%:Restart%>" onclick="restart_service()" />
 		<span id="AdGuardHome_restart_msg" class="mar-10"></span>
 	</p>
 </fieldset>
