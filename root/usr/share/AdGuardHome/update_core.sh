@@ -142,7 +142,19 @@ doupdate_core(){
 		echo "No download links configured in UCI"
 		EXIT 1
 	fi
-	echo "$downloadlinks" | grep -v "^#" >/tmp/AdG_links.txt
+	# The list is edited in a LuCI textarea, so it usually carries CR line endings
+	# (pasted from Windows) plus blank separators.  A separator then survives the
+	# empty check below and is handed to wget/curl as a link: wget fails with
+	# "Prepended http:// to '<CR>': Invalid host name", curl with "curl: (3) URL
+	# rejected", and a file named after the stray CR is created in the update
+	# directory.  Keep only lines that start with a URL scheme, which also drops
+	# the "#"-commented alternatives, and trim the surrounding blanks.
+	echo "$downloadlinks" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -E '^[A-Za-z][A-Za-z0-9+._-]*://' >/tmp/AdG_links.txt
+	if [ ! -s /tmp/AdG_links.txt ]; then
+		echo "No valid download links configured in UCI"
+		rm -f /tmp/AdG_links.txt
+		EXIT 1
+	fi
 	while read link
 	do
 		[ -n "$link" ] || continue
