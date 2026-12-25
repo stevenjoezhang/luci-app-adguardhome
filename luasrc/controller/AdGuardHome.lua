@@ -13,6 +13,7 @@ entry({"admin", "services", "AdGuardHome", "doupdate"}, call("do_update"))
 entry({"admin", "services", "AdGuardHome", "getlog"}, call("get_log"))
 entry({"admin", "services", "AdGuardHome", "dodellog"}, call("do_dellog"))
 entry({"admin", "services", "AdGuardHome", "reloadconfig"}, call("reload_config"))
+entry({"admin", "services", "AdGuardHome", "restart"}, call("restart_service"))
 entry({"admin", "services", "AdGuardHome", "gettemplateconfig"}, call("get_template_config"))
 entry({"admin", "services", "AdGuardHome", "upstream_file"}, call("get_upstream_file"))
 end 
@@ -92,6 +93,15 @@ function reload_config()
 	fs.remove("/tmp/AdGuardHometmpconfig.yaml")
 	http.prepare_content("application/json")
 	http.write("{}")
+end
+function restart_service()
+	-- Restart, not reload: the core has to be re-executed for a replaced binary
+	-- to take effect, and rc.common reload only signals the running process.  The
+	-- call blocks for the two or three seconds the service is down, so the button
+	-- can report the real outcome instead of guessing.
+	local ok = luci.sys.call("/etc/init.d/AdGuardHome restart >/dev/null 2>&1") == 0
+	http.prepare_content("application/json")
+	http.write_json({ success = ok })
 end
 function act_status()
 	local e={}

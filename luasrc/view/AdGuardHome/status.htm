@@ -20,10 +20,42 @@ XHR.poll(3, '<%=url([[admin]], [[services]], [[AdGuardHome]], [[status]])%>', nu
 		}
 	}
 );
+
+function restart_service(){
+	const btn = document.getElementById('restart_service_button');
+	const msg = document.getElementById('AdGuardHome_restart_msg');
+	if (!btn || btn.disabled)
+		return;
+	if (!confirm('<%:Restart AdGuard Home now? DNS filtering pauses for a few seconds while the core restarts.%>'))
+		return;
+	const label = btn.value;
+	btn.disabled = true;
+	btn.value = '<%:Restarting...%>';
+	msg.innerHTML = '';
+	XHR.get('<%=url([[admin]], [[services]], [[AdGuardHome]], [[restart]])%>', null,
+		function(x, data) {
+			btn.disabled = false;
+			btn.value = label;
+			/* "Restarting..." and "Error" are translated by the core LuCI
+			 * catalogue already, so the button speaks the system language even
+			 * when this package's own catalogue predates these strings.  A
+			 * successful restart needs no message: the status line above is
+			 * refreshed by the poll within three seconds. */
+			if (data && data.success)
+				msg.innerHTML = '';
+			else
+				msg.innerHTML = '<font color=red><%:Error%></font>';
+		}
+	);
+}
 </script>
 <style>.mar-10 {margin-left: 50px; margin-right: 10px;}</style>
 <fieldset class="cbi-section">
 	<p id="AdGuardHome_status">
 		<em><%:Collecting data...%></em>
+	</p>
+	<p>
+		<input type="button" class="cbi-button cbi-button-apply" id="restart_service_button" value="<%:Restart%>" onclick="restart_service()" />
+		<span id="AdGuardHome_restart_msg" class="mar-10"></span>
 	</p>
 </fieldset>

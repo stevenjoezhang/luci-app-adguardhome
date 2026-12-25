@@ -59,7 +59,7 @@ check_latest_version(){
 				rm -fr /tmp/AdGuardHomeupdate/AdGuardHome/${binpath##*/}
 				/tmp/upx-${upx_latest_ver}-${Arch}_linux/upx $upxflag $binpath -o /tmp/AdGuardHomeupdate/AdGuardHome/${binpath##*/}
 				rm -rf /tmp/upx-${upx_latest_ver}-${Arch}_linux
-				/etc/init.d/AdGuardHome stop nobackup
+				stop_core
 				rm $binpath
 				mv -f /tmp/AdGuardHomeupdate/AdGuardHome/${binpath##*/} $binpath
 				/etc/init.d/AdGuardHome start
@@ -107,6 +107,45 @@ doupx(){
 	rm /tmp/upx-${upx_latest_ver}-${Arch}_linux.tar.xz
 }
 
+# Stop the core so the replacement binary is really loaded.  "stop nobackup" only
+# reaches the script's own stop_service() (which restores dnsmasq and skips the
+# backup): rc.common forwards the extra word as a procd instance name, so the
+# delete fails with "instance nobackup (Not found)" and the running process
+# survives on the inode that was just rm'ed.  A version update would then report
+# success while the old core keeps serving until the next reboot.
+stop_core(){
+	local i pid
+	# Match the core by the image it actually runs: "pidof AdGuardHome" and
+	# "pgrep -f" also report the "/bin/sh /etc/rc.common /etc/init.d/AdGuardHome"
+	# invocation and any shell whose command line mentions the path, and BusyBox
+	# pgrep -x matches against the whole command line instead of the name.  A
+	# "(deleted)" suffix means an earlier update left the core on the old inode.
+	core_pids(){
+		local d t
+		for d in /proc/[0-9]*; do
+			t="$(readlink "$d/exe" 2>/dev/null)" || continue
+			case "$t" in
+				"$binpath"|"$binpath (deleted)") echo "${d#/proc/}" ;;
+			esac
+		done
+	}
+	/etc/init.d/AdGuardHome stop nobackup
+	ubus call service delete '{ "name": "AdGuardHome" }' >/dev/null 2>&1
+	for i in 1 2 3 4 5 6 7 8; do
+		[ -z "$(core_pids)" ] && return 0
+		sleep 1
+	done
+	for pid in $(core_pids); do
+		echo "Core $pid is still running after procd deleted the service, sending SIGTERM."
+		kill "$pid" 2>/dev/null
+	done
+	for i in 1 2 3 4; do
+		[ -z "$(core_pids)" ] && return 0
+		sleep 1
+	done
+	echo "Warning: the core did not stop, the new binary is not active until the next restart."
+}
+
 doupdate_core(){
 	echo "Updating core..."
 	mkdir -p "/tmp/AdGuardHomeupdate"
@@ -142,7 +181,19 @@ doupdate_core(){
 		echo "No download links configured in UCI"
 		EXIT 1
 	fi
-	echo "$downloadlinks" | grep -v "^#" >/tmp/AdG_links.txt
+	# The list is edited in a LuCI textarea, so it usually carries CR line endings
+	# (pasted from Windows) plus blank separators.  A separator then survives the
+	# empty check below and is handed to wget/curl as a link: wget fails with
+	# "Prepended http:// to '<CR>': Invalid host name", curl with "curl: (3) URL
+	# rejected", and a file named after the stray CR is created in the update
+	# directory.  Keep only lines that start with a URL scheme, which also drops
+	# the "#"-commented alternatives, and trim the surrounding blanks.
+	echo "$downloadlinks" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -E '^[A-Za-z][A-Za-z0-9+._-]*://' >/tmp/AdG_links.txt
+	if [ ! -s /tmp/AdG_links.txt ]; then
+		echo "No valid download links configured in UCI"
+		rm -f /tmp/AdG_links.txt
+		EXIT 1
+	fi
 	while read link
 	do
 		[ -n "$link" ] || continue
@@ -180,7 +231,7 @@ doupdate_core(){
 		rm -rf /tmp/upx-${upx_latest_ver}-${Arch}_linux
 	fi
 	echo "Start copy to ${binpath}"
-	/etc/init.d/AdGuardHome stop nobackup
+	stop_core
 	rm -f "$binpath"
 	mv -f "$downloadbin" "$binpath"
 	if [ "$?" == "1" ]; then
