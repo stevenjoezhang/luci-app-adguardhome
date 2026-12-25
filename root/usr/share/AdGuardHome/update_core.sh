@@ -59,7 +59,7 @@ check_latest_version(){
 				rm -fr /tmp/AdGuardHomeupdate/AdGuardHome/${binpath##*/}
 				/tmp/upx-${upx_latest_ver}-${Arch}_linux/upx $upxflag $binpath -o /tmp/AdGuardHomeupdate/AdGuardHome/${binpath##*/}
 				rm -rf /tmp/upx-${upx_latest_ver}-${Arch}_linux
-				/etc/init.d/AdGuardHome stop nobackup
+				stop_core
 				rm $binpath
 				mv -f /tmp/AdGuardHomeupdate/AdGuardHome/${binpath##*/} $binpath
 				/etc/init.d/AdGuardHome start
@@ -105,6 +105,36 @@ doupx(){
 		EXIT 1
 	fi
 	rm /tmp/upx-${upx_latest_ver}-${Arch}_linux.tar.xz
+}
+
+# Stop the core so the replacement binary is really loaded.  "stop nobackup" only
+# reaches the script's own stop_service() (which restores dnsmasq and skips the
+# backup): rc.common forwards the extra word as a procd instance name, so the
+# delete fails with "instance nobackup (Not found)" and the running process
+# survives on the inode that was just rm'ed.  A version update would then report
+# success while the old core keeps serving until the next reboot.
+stop_core(){
+	local n i pid
+	n="${binpath##*/}"
+	# BusyBox pgrep -x compares the pattern with the whole command line, so pidof
+	# is the only reliable way to match the core by its executable name; in ash a
+	# function also shares its name with variables, hence the distinct names.
+	core_pids(){ pidof "$n" 2>/dev/null; }
+	/etc/init.d/AdGuardHome stop nobackup
+	ubus call service delete '{ "name": "AdGuardHome" }' >/dev/null 2>&1
+	for i in 1 2 3 4 5 6 7 8; do
+		[ -z "$(core_pids)" ] && return 0
+		sleep 1
+	done
+	for pid in $(core_pids); do
+		echo "Core $pid is still running after procd deleted the service, sending SIGTERM."
+		kill "$pid" 2>/dev/null
+	done
+	for i in 1 2 3 4; do
+		[ -z "$(core_pids)" ] && return 0
+		sleep 1
+	done
+	echo "Warning: the core did not stop, the new binary is not active until the next restart."
 }
 
 doupdate_core(){
@@ -192,7 +222,7 @@ doupdate_core(){
 		rm -rf /tmp/upx-${upx_latest_ver}-${Arch}_linux
 	fi
 	echo "Start copy to ${binpath}"
-	/etc/init.d/AdGuardHome stop nobackup
+	stop_core
 	rm -f "$binpath"
 	mv -f "$downloadbin" "$binpath"
 	if [ "$?" == "1" ]; then
