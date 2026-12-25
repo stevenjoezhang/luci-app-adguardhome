@@ -114,12 +114,21 @@ doupx(){
 # survives on the inode that was just rm'ed.  A version update would then report
 # success while the old core keeps serving until the next reboot.
 stop_core(){
-	local n i pid
-	n="${binpath##*/}"
-	# BusyBox pgrep -x compares the pattern with the whole command line, so pidof
-	# is the only reliable way to match the core by its executable name; in ash a
-	# function also shares its name with variables, hence the distinct names.
-	core_pids(){ pidof "$n" 2>/dev/null; }
+	local i pid
+	# Match the core by the image it actually runs: "pidof AdGuardHome" and
+	# "pgrep -f" also report the "/bin/sh /etc/rc.common /etc/init.d/AdGuardHome"
+	# invocation and any shell whose command line mentions the path, and BusyBox
+	# pgrep -x matches against the whole command line instead of the name.  A
+	# "(deleted)" suffix means an earlier update left the core on the old inode.
+	core_pids(){
+		local d t
+		for d in /proc/[0-9]*; do
+			t="$(readlink "$d/exe" 2>/dev/null)" || continue
+			case "$t" in
+				"$binpath"|"$binpath (deleted)") echo "${d#/proc/}" ;;
+			esac
+		done
+	}
 	/etc/init.d/AdGuardHome stop nobackup
 	ubus call service delete '{ "name": "AdGuardHome" }' >/dev/null 2>&1
 	for i in 1 2 3 4 5 6 7 8; do
