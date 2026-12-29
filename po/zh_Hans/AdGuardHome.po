@@ -427,3 +427,11 @@ msgstr "无法读取上游 DNS 文件"
 
 msgid "Expand to load the upstream DNS file"
 msgstr "展开后加载上游 DNS 文件"
+
+# "Restart" and "Error" are intentionally not listed here: the core LuCI
+# catalogue already translates them, and catalogs are merged per language.
+msgid "Restart AdGuard Home now? DNS filtering pauses for a few seconds while the core restarts."
+msgstr "确定要立即重启 AdGuard Home 吗？重启期间 DNS 过滤会中断几秒。"
+
+msgid "Restarting..."
+msgstr "正在重启..."
